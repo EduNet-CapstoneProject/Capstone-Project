@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Smart Crop Recommender</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            margin: 0;
+            padding: 40px 20px;
+            background: linear-gradient(135deg, #d4fc79, #96e6a1, #84fab0, #8fd3f4);
+            background-size: 300% 300%;
+            animation: gradientShift 12s ease infinite;
+            color: #333;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        h2 {
+            color: #1d6b1d;
+            font-size: 2rem;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        .container {
+            display: flex;
+            gap: 40px;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: 100%;
+            max-width: 1100px;
+        }
+        form {
+            background: #fff;
+            padding: 25px 30px;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 420px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+        }
+        label {
+            margin: 14px 0 6px;
+            font-weight: 600;
+            color: #444;
+        }
+        input[type="number"] {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            transition: border-color 0.3s ease;
+        }
+        input[type="number"]:focus {
+            border-color: #28a745;
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(40,167,69,0.15);
+        }
+        input[type="submit"] {
+            margin-top: 20px;
+            padding: 12px;
+            background: #28a745;
+            border: none;
+            color: white;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.3s ease, transform 0.2s ease;
+        }
+        input[type="submit"]:hover {
+            background: #218838;
+            transform: translateY(-2px);
+        }
+        .result-section {
+            flex: 1;
+            min-width: 300px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .result-card {
+            margin-bottom: 25px;
+            padding: 22px;
+            background: #e8fff1;
+            border-left: 6px solid #2ecc71;
+            border-radius: 10px;
+            font-size: 1.3rem;
+            text-align: center;
+            font-weight: 600;
+            color: #2f8f2f;
+            width: 100%;
+            max-width: 420px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+            animation: fadeIn 0.7s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        canvas {
+            width: 100% !important;
+            max-width: 900px;   /* 1.5x wider */
+            height: 500px !important; /* Taller */
+            background: #fff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.08);
+        }
+        .hint {
+            font-size: 0.8rem;
+            color: #777;
+            margin-top: 3px;
+        }
+    </style>
+</head>
+<body>
+    <h2>🌱 Smart Crop Recommender</h2>
+    <div class="container">
+        <!-- Left Side: Form -->
+        <form method="post" action="/predict">
+            <label for="n">Nitrogen (N):</label>
+            <input type="number" name="N" id="n" step="any" required placeholder="e.g. 90">
+            <div class="hint">Recommended: 20–140</div>
+
+            <label for="p">Phosphorus (P):</label>
+            <input type="number" name="P" id="p" step="any" required placeholder="e.g. 40">
+            <div class="hint">Recommended: 20–140</div>
+
+            <label for="k">Potassium (K):</label>
+            <input type="number" name="K" id="k" step="any" required placeholder="e.g. 43">
+            <div class="hint">Recommended: 20–200</div>
+
+            <label for="temperature">Temperature (°C):</label>
+            <input type="number" name="temperature" id="temperature" step="any" required placeholder="e.g. 24.0">
+            <div class="hint">Recommended: 15–45°C</div>
+
+            <label for="humidity">Humidity (%):</label>
+            <input type="number" name="humidity" id="humidity" step="any" required placeholder="e.g. 80.0">
+            <div class="hint">Recommended: 40–100%</div>
+
+            <label for="ph">pH Value:</label>
+            <input type="number" name="ph" id="ph" step="any" required placeholder="e.g. 6.5">
+            <div class="hint">Recommended: 4.5–8.5</div>
+
+            <label for="rainfall">Rainfall (cm):</label>
+            <input type="number" name="rainfall" id="rainfall" step="any" required placeholder="e.g. 200">
+            <div class="hint">Recommended: 50–300 cm</div>
+
+            <input type="submit" value="Predict Crop">
+        </form>
+
+        <!-- Right Side: Result + Chart -->
+        <div class="result-section">
+            {% if result %}
+                <div class="result-card">
+                    🌾 <strong>{{ result }}</strong>
+                </div>
+            {% endif %}
+
+            {% if inputs and ideal %}
+            <canvas id="compareChart"></canvas>
+            <script>
+                const userData = JSON.parse('{{ inputs | tojson | safe }}');
+                const idealRanges = JSON.parse('{{ ideal | tojson | safe }}');
+
+                const labels = ['N', 'P', 'K', 'Temp', 'Humidity', 'pH', 'Rainfall'];
+
+                const chartData = {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Your Input',
+                            backgroundColor: 'rgba(75, 192, 192, 0.6)',
+                            borderColor: 'rgba(75, 192, 192, 1)',
+                            borderWidth: 1,
+                            data: userData
+                        },
+                        {
+                            label: 'Ideal (Mid-Range)',
+                            backgroundColor: 'rgba(255, 205, 86, 0.6)',
+                            borderColor: 'rgba(255, 205, 86, 1)',
+                            borderWidth: 1,
+                            data: idealRanges
+                        }
+                    ]
+                };
+
+                const config = {
+                    type: 'bar',
+                    data: chartData,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,  // allow custom height
+                        plugins: {
+                            title: {
+                                display: true,
+                                text: 'Your Inputs vs Ideal Crop Requirements',
+                                font: {
+                                    size: 20,
+                                    weight: 'bold'
+                                }
+                            },
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    font: {
+                                        size: 14
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                ticks: {
+                                    font: { size: 14 }
+                                }
+                            },
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    font: { size: 14 }
+                                }
+                            }
+                        }
+                    }
+                };
+
+                new Chart(document.getElementById('compareChart'), config);
+            </script>
+            {% endif %}
+        </div>
+    </div>
+</body>
+</html>
